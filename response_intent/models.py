@@ -21,6 +21,7 @@ class ResponseRecord(BaseModel):
 class Finding(BaseModel):
     category: str
     severity: Severity
+    confidence: float = Field(default=0.5, ge=0.0, le=1.0)
     title: str
     description: str
     urls: list[str] = Field(default_factory=list)

@@ -16,6 +16,7 @@ def print_console_report(report: ScanReport) -> None:
     console.print("[bold cyan]ResponseIntent Report[/bold cyan]")
     console.print(f"URLs analyzed: {report.urls_analyzed}")
     console.print(f"Responses collected: {report.responses_collected}")
+    console.print(f"Unique hosts: {report.unique_hosts}")
     console.print(f"Anomalies: {report.anomalies_count}")
 
     severity = report.severity_counts
@@ -32,6 +33,7 @@ def print_console_report(report: ScanReport) -> None:
     table = Table(title="Findings")
     table.add_column("Severity")
     table.add_column("Category")
+    table.add_column("Confidence")
     table.add_column("Title")
     table.add_column("URLs")
 
@@ -39,11 +41,29 @@ def print_console_report(report: ScanReport) -> None:
         table.add_row(
             finding.severity,
             finding.category,
+            f"{finding.confidence:.2f}",
             finding.title,
             "\n".join(finding.urls[:3]),
         )
 
     console.print(table)
+
+    responses_table = Table(title="Response Overview")
+    responses_table.add_column("URL")
+    responses_table.add_column("Status")
+    responses_table.add_column("Size")
+    responses_table.add_column("Time(ms)")
+    responses_table.add_column("Error")
+
+    for summary in report.responses[:20]:
+        responses_table.add_row(
+            summary.url,
+            str(summary.status_code) if summary.status_code is not None else "-",
+            str(summary.size),
+            f"{summary.elapsed_ms:.2f}" if summary.elapsed_ms is not None else "-",
+            summary.error or "",
+        )
+    console.print(responses_table)
 
 
 def write_json_report(report: ScanReport, path: Path) -> None:
@@ -59,6 +79,7 @@ def write_markdown_report(report: ScanReport, path: Path) -> None:
         "",
         f"- URLs analyzed: {report.urls_analyzed}",
         f"- Responses collected: {report.responses_collected}",
+        f"- Unique hosts: {report.unique_hosts}",
         f"- Anomalies: {report.anomalies_count}",
         (
             "- Severity counts: "
@@ -80,6 +101,7 @@ def write_markdown_report(report: ScanReport, path: Path) -> None:
                     f"### {index}. {finding.title}",
                     f"- Category: `{finding.category}`",
                     f"- Severity: `{finding.severity}`",
+                    f"- Confidence: `{finding.confidence:.2f}`",
                     f"- Description: {finding.description}",
                     "- URLs:",
                 ]
@@ -88,5 +110,13 @@ def write_markdown_report(report: ScanReport, path: Path) -> None:
                 lines.append(f"  - {url}")
             lines.append(f"- Evidence: `{finding.evidence}`")
             lines.append("")
+
+    lines.extend(["## Response Overview", ""])
+    lines.append("| URL | Status | Size | Time (ms) | Error |")
+    lines.append("| --- | --- | --- | --- | --- |")
+    for summary in report.responses:
+        status = str(summary.status_code) if summary.status_code is not None else "-"
+        elapsed = f"{summary.elapsed_ms:.2f}" if summary.elapsed_ms is not None else "-"
+        lines.append(f"| {summary.url} | {status} | {summary.size} | {elapsed} | {summary.error or ''} |")
 
     path.write_text("\n".join(lines), encoding="utf-8")

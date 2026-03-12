@@ -1,83 +1,225 @@
 # ResponseIntent
 
-ResponseIntent is a focused security automation CLI tool that analyzes HTTP responses across multiple URLs and highlights suspicious response behavior patterns for manual investigation.
+ResponseIntent is a security automation CLI for analyzing HTTP responses across many URLs and surfacing suspicious behavior patterns for manual triage.
 
-## Purpose
+It is designed for security engineers, bug bounty researchers, pentesters, and developers reviewing application behavior.
 
-ResponseIntent is built for:
+## Important Scope
 
-- security engineers
-- bug bounty researchers
-- pentesters
-- developers reviewing application behavior
+ResponseIntent does **not** claim to automatically find vulnerabilities.
 
-It does **not** claim to automatically detect vulnerabilities.
+It highlights response anomalies that may indicate issues such as:
 
-## Features
+- broken access control patterns
+- object enumeration behavior
+- inconsistent backend routing
+- unexpected content variance
 
-- Scans URL targets from a text file
-- Collects response metadata:
+Use findings as investigation leads, not final security conclusions.
+
+## Key Capabilities
+
+- Batch-scan URL lists from file input
+- Concurrent asynchronous HTTP scanning with retry support
+- Optional custom headers for authenticated or context-aware scans
+- Configurable TLS verification controls
+- Collect response metadata:
   - status code
   - headers
   - response body
+  - body hash
   - response size
   - response time
-- Detects suspicious behavior patterns:
+- Detect anomaly categories:
   - response size anomalies
-  - low body similarity
-  - inconsistent status codes
+  - response body similarity anomalies
+  - status code inconsistencies
   - header inconsistencies
-  - possible enumeration behavior
-- Rich console summary with severity breakdown
-- Optional JSON and Markdown report export
+  - possible enumeration patterns
+  - query-parameter variance on same endpoint path
+  - response-time outliers
+- Export reports to:
+  - console (Rich tables)
+  - JSON
+  - Markdown
 
-## Install
+## Installation
+
+### Requirements
+
+- Python 3.11+
+
+### Install (local)
 
 ```bash
 pip install .
 ```
 
-For development:
+### Install (development)
 
 ```bash
 pip install -e .[dev]
 ```
 
-## Usage
+## Quick Start
+
+Create a URL list:
+
+```txt
+https://target.tld/api/user?id=1
+https://target.tld/api/user?id=2
+https://target.tld/api/user?id=3
+https://target.tld/admin/profile
+```
+
+Run a scan:
 
 ```bash
 responseintent scan urls.txt
 ```
 
-Optional flags:
+Export reports:
 
 ```bash
-responseintent scan urls.txt --json report.json --md report.md --timeout 15 --threshold 0.70
+responseintent scan urls.txt --json out/report.json --md out/report.md
 ```
 
-### Input file format
+## CLI Reference
 
-`urls.txt` should contain one URL per line. Empty lines and `#` comments are ignored.
+### Command
+
+```bash
+responseintent scan <urls.txt>
+```
+
+### Options
+
+- `--json <path>`: Write JSON report
+- `--md <path>`: Write Markdown report
+- `--timeout <seconds>`: Per-request timeout (default: `10`)
+- `--threshold <float>`: Similarity threshold in `[0.0, 1.0]` (default: `0.75`)
+- `--concurrency <int>`: Max in-flight requests (default: `20`)
+- `--retries <int>`: Retries per URL on request failure (default: `1`)
+- `--verify-tls / --no-verify-tls`: TLS cert verification toggle (default: verify enabled)
+- `--header "Name: Value"`: Add request header (repeatable)
+- `--max-pairs <int>`: Cap pairwise comparisons for size/similarity analysis (default: `5000`)
+
+### Example: Authenticated scan with tuning
+
+```bash
+responseintent scan urls.txt \
+  --header "Authorization: Bearer <token>" \
+  --header "User-Agent: ResponseIntent/0.1" \
+  --concurrency 40 \
+  --retries 2 \
+  --timeout 20 \
+  --threshold 0.70 \
+  --max-pairs 10000 \
+  --json reports/scan.json \
+  --md reports/scan.md
+```
+
+## Input File Format
+
+- One URL per line
+- Empty lines ignored
+- Lines starting with `#` ignored
+- Duplicate URLs are automatically removed while preserving order
+
+Example:
 
 ```txt
+# User endpoints
 https://example.com/api/user?id=1
 https://example.com/api/user?id=2
-https://example.com/admin/dashboard
+
+# Admin endpoint
+https://example.com/admin
 ```
 
-## Heuristic scoring notes
+## Detection Logic
 
-Suspicion increases when:
+ResponseIntent uses heuristic anomaly detection.
 
-- URL contains parameters like `id`, `user_id`, `account_id`
-- large response size differences are observed
-- body similarity between responses is low
-- status codes vary across related endpoints
-- path contains sensitive keywords (for example `admin`, `internal`, `debug`)
+### Suspicion increases when
 
-These are investigation signals, not vulnerability claims.
+- URL contains parameters like `id`, `user_id`, `account_id`, `uid`, `gid`
+- endpoint path includes sensitive keywords like `admin`, `internal`, `token`, `debug`
+- status codes vary across related endpoint families
+- response bodies for similar endpoint groups diverge heavily
+- response sizes differ beyond configured ratio thresholds
 
-## Project layout
+### Implemented anomaly categories
+
+- `status_inconsistency`
+- `header_inconsistency`
+- `size_anomaly`
+- `similarity_anomaly`
+- `enumeration_pattern`
+- `parameter_variance`
+- `timing_outlier`
+- `request_error`
+
+Each finding includes:
+
+- category
+- severity (`low`, `medium`, `high`)
+- confidence (`0.0` to `1.0`)
+- descriptive evidence block
+
+## Output Details
+
+### Console output
+
+- overall scan metrics
+- severity counts
+- findings table
+- per-URL response overview table
+
+### JSON output
+
+JSON includes:
+
+- global metrics (`urls_analyzed`, `responses_collected`, `unique_hosts`, `anomalies_count`)
+- `severity_counts`
+- `findings`
+- `responses` summary list
+
+### Markdown output
+
+Markdown includes:
+
+- scan summary
+- per-finding detail blocks
+- response overview table
+
+## Performance Notes
+
+- Pairwise response comparisons are capped with `--max-pairs`
+- Body hashes short-circuit expensive similarity comparisons for identical responses
+- Asynchronous scanning + configurable concurrency improve throughput for large lists
+
+For very large scans, start with:
+
+- lower `--concurrency` if target rate-limits aggressively
+- lower `--max-pairs` for faster initial triage
+- higher `--timeout` on high-latency targets
+
+## Responsible Use
+
+Run only against targets you own or are explicitly authorized to test.
+
+ResponseIntent can generate behavior signals that require manual validation. Avoid making security claims from heuristics alone.
+
+## Development
+
+### Run tests
+
+```bash
+python -m pytest -q
+```
+
+## Project Structure
 
 ```text
 response-intent/
@@ -98,8 +240,6 @@ response-intent/
   LICENSE
 ```
 
-## Run tests
+## License
 
-```bash
-pytest
-```
+MIT

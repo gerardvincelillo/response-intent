@@ -57,3 +57,49 @@ def detect_enumeration_patterns(records: list[ResponseRecord]) -> list[Finding]:
             )
         )
     return findings
+
+
+def detect_parameter_variance(records: list[ResponseRecord]) -> list[Finding]:
+    grouped: dict[tuple[str, str], list[ResponseRecord]] = defaultdict(list)
+    for record in records:
+        parsed = urlparse(str(record.url))
+        grouped[(parsed.netloc, parsed.path)].append(record)
+
+    findings: list[Finding] = []
+    for (host, path), group in grouped.items():
+        if len(group) < 3:
+            continue
+
+        status_set = {record.status_code for record in group if record.status_code is not None}
+        if len(status_set) < 2:
+            continue
+
+        param_names: set[str] = set()
+        for record in group:
+            parsed = urlparse(str(record.url))
+            param_names.update(parse_qs(parsed.query).keys())
+
+        if not param_names:
+            continue
+
+        findings.append(
+            Finding(
+                category="parameter_variance",
+                severity="medium",
+                confidence=0.7,
+                title="Status variance across same endpoint path",
+                description=(
+                    "Requests against the same path with different query values returned inconsistent statuses. "
+                    "This may indicate input-dependent behavior worth manual review."
+                ),
+                urls=[str(record.url) for record in group[:8]],
+                evidence={
+                    "host": host,
+                    "path": path,
+                    "parameters": sorted(param_names),
+                    "status_codes": sorted(status for status in status_set if status is not None),
+                    "samples": len(group),
+                },
+            )
+        )
+    return findings

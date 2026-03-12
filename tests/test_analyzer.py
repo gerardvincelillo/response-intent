@@ -36,3 +36,18 @@ def test_analyze_detects_status_and_similarity_anomaly():
     assert "status_inconsistency" in categories
     assert "similarity_anomaly" in categories
     assert "enumeration_pattern" in categories
+    assert "parameter_variance" in categories
+    assert report.unique_hosts == 1
+    assert len(report.responses) == 3
+
+
+def test_analyze_detects_timing_outlier():
+    records = [
+        ResponseRecord(url="https://example.com/a?id=1", status_code=200, headers={}, body="ok", size=2, elapsed_ms=20),
+        ResponseRecord(url="https://example.com/a?id=2", status_code=200, headers={}, body="ok", size=2, elapsed_ms=18),
+        ResponseRecord(url="https://example.com/a?id=3", status_code=200, headers={}, body="ok", size=2, elapsed_ms=200),
+    ]
+
+    report = analyze_responses(records, config=AnalysisConfig(timing_outlier_multiplier=2.0))
+    categories = {finding.category for finding in report.findings}
+    assert "timing_outlier" in categories

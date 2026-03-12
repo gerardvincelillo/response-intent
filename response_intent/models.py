@@ -13,6 +13,16 @@ class ResponseRecord(BaseModel):
     status_code: int | None = None
     headers: dict[str, str] = Field(default_factory=dict)
     body: str = ""
+    body_hash: str = ""
+    size: int = 0
+    elapsed_ms: float | None = None
+    error: str | None = None
+
+
+class ResponseSummary(BaseModel):
+    url: str
+    host: str
+    status_code: int | None = None
     size: int = 0
     elapsed_ms: float | None = None
     error: str | None = None
@@ -31,17 +41,26 @@ class Finding(BaseModel):
 class AnalysisConfig(BaseModel):
     similarity_threshold: float = 0.75
     size_ratio_threshold: float = 2.0
+    timing_outlier_multiplier: float = 2.5
+    max_pairwise_comparisons: int = 5000
 
 
 class ScanReport(BaseModel):
     urls_analyzed: int
     responses_collected: int
     anomalies_count: int
+    unique_hosts: int
     severity_counts: dict[str, int]
     findings: list[Finding]
+    responses: list[ResponseSummary]
 
 
 @dataclass(slots=True)
 class ScanOptions:
     timeout: float
     threshold: float
+    concurrency: int
+    retries: int
+    verify_tls: bool
+    headers: dict[str, str]
+    max_pairs: int

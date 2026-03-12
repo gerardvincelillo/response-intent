@@ -47,10 +47,13 @@ def print_console_report(report: ScanReport) -> None:
 
 
 def write_json_report(report: ScanReport, path: Path) -> None:
-    path.write_text(json.dumps(report.model_dump(mode="json"), indent=2), encoding="utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = report.model_dump(mode="json")
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
 
 
 def write_markdown_report(report: ScanReport, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     lines = [
         "# ResponseIntent Report",
         "",
